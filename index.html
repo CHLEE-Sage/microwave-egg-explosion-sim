@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<title>溏心蛋微波爆炸模擬器</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0a0a1a;
+    color: #e0e0ff;
+    font-family: 'Segoe UI', sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 20px;
+  }
+  h1 {
+    font-size: 1.3rem;
+    color: #88aaff;
+    margin-bottom: 4px;
+    text-align: center;
+    letter-spacing: 2px;
+  }
+  .subtitle {
+    font-size: 0.75rem;
+    color: #556;
+    margin-bottom: 16px;
+    text-align: center;
+  }
+  .layout {
+    display: flex;
+    gap: 16px;
+    width: 100%;
+    max-width: 900px;
+    align-items: flex-start;
+  }
+  canvas {
+    border: 1px solid #223;
+    border-radius: 12px;
+    background: #050510;
+    display: block;
+  }
+  .panel {
+    width: 240px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .card {
+    background: #0e0e22;
+    border: 1px solid #223355;
+    border-radius: 10px;
+    padding: 14px;
+  }
+  .card h3 {
+    font-size: 0.75rem;
+    color: #6688bb;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 10px;
+  }
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 10px;
+    font-size: 0.8rem;
+    color: #99aacc;
+  }
+  input[type=range] {
+    width: 100%;
+    accent-color: #4466ff;
+  }
+  .val { color: #aaddff; font-weight: bold; }
+  .btn {
+    width: 100%;
+    padding: 8px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    font-weight: bold;
+    letter-spacing: 1px;
+    transition: all 0.2s;
+    margin-bottom: 6px;
+  }
+  .btn-start { background: #1a3a6a; color: #66aaff; border: 1px solid #2255aa; }
+  .btn-start:hover { background: #2255aa; }
+  .btn-start.active { background: #0a4a0a; color: #44ff88; border-color: #22aa44; }
+  .btn-poke { background: #4a1a0a; color: #ff8844; border: 1px solid #aa4422; }
+  .btn-poke:hover { background: #aa4422; }
+  .btn-reset { background: #1a1a1a; color: #778; border: 1px solid #334; }
+  .btn-reset:hover { background: #334; }
+  .meter { margin-bottom: 8px; }
+  .meter-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.72rem;
+    color: #778;
+    margin-bottom: 3px;
+  }
+  .bar-bg {
+    background: #111;
+    border-radius: 4px;
+    height: 10px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.1s;
+  }
+  .temp-bar { background: linear-gradient(90deg, #2244aa, #ff4422); }
+  .pres-bar { background: linear-gradient(90deg, #115511, #ffcc00, #ff2200); }
+  .phase-bar { background: linear-gradient(90deg, #113366, #4488ff); }
+  .phase-label {
+    font-size: 0.75rem;
+    color: #88aacc;
+    text-align: center;
+    padding: 6px;
+    background: #0a0a1a;
+    border-radius: 6px;
+    border: 1px solid #223;
+    margin-top: 4px;
+  }
+  .log {
+    font-size: 0.7rem;
+    color: #556677;
+    line-height: 1.6;
+    max-height: 120px;
+    overflow-y: auto;
+  }
+  .log .event { color: #88aaff; }
+  .log .warn  { color: #ffaa44; }
+  .log .boom  { color: #ff4444; font-weight: bold; }
+</style>
+</head>
+<body>
+<h1>🥚 溏心蛋微波爆炸 — 分子動力學模擬</h1>
+<div class="subtitle">Microwave Soft-Boiled Egg Explosion · Molecular Dynamics Simulator</div>
+
+<div class="layout">
+  <canvas id="c" width="560" height="520"></canvas>
+
+  <div class="panel">
+    <!-- Controls -->
+    <div class="card">
+      <h3>⚙️ 實驗參數</h3>
+
+      <label>微波功率 Microwave Power
+        <input type="range" id="power" min="0" max="3" step="1" value="2">
+        <span class="val" id="powerVal">中 Medium</span>
+      </label>
+
+      <label>蛋黃黏滯度 Yolk Viscosity
+        <input type="range" id="visc" min="0" max="2" step="1" value="1">
+        <span class="val" id="viscVal">溏心 Soft-Boiled</span>
+      </label>
+
+      <label>蛋的狀態 Egg State
+        <input type="range" id="eggState" min="0" max="1" step="1" value="1">
+        <span class="val" id="eggStateVal">半顆 Half</span>
+      </label>
+
+      <button class="btn btn-start" id="btnStart" onclick="toggleSim()">▶ 開始加熱 START</button>
+      <button class="btn btn-poke" onclick="poke()">🍴 戳一下 PUNCTURE</button>
+      <button class="btn btn-reset" onclick="resetSim()">↺ 重置 RESET</button>
+    </div>
+
+    <!-- Meters -->
+    <div class="card">
+      <h3>📊 即時物理數據</h3>
+      <div class="meter">
+        <div class="meter-label"><span>溫度 Temp</span><span class="val" id="tempVal">25°C</span></div>
+        <div class="bar-bg"><div class="bar-fill temp-bar" id="tempBar" style="width:2%"></div></div>
+      </div>
+      <div class="meter">
+        <div class="meter-label"><span>內壓 Pressure</span><span class="val" id="presVal">1.0 atm</span></div>
+        <div class="bar-bg"><div class="bar-fill pres-bar" id="presBar" style="width:1%"></div></div>
+      </div>
+      <div class="meter">
+        <div class="meter-label"><span>相變率 Phase</span><span class="val" id="phaseVal">0%</span></div>
+        <div class="bar-bg"><div class="bar-fill phase-bar" id="phaseBar" style="width:0%"></div></div>
+      </div>
+      <div class="phase-label" id="phaseLabel">💧 液態穩定</div>
+    </div>
+
+    <!-- Event log -->
+    <div class="card">
+      <h3>📋 事件紀錄</h3>
+      <div class="log" id="log">
+        <div class="event">→ 系統就緒，請設定參數後開始。</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+// ── State ──────────────────────────────────────────────
+let running = false;
+let exploded = false;
+let temp = 25;      // °C
+let pressure = 1.0; // atm
+let phaseRatio = 0; // 0~1  liquid→gas
+let time = 0;
+let explodeTimer = 0;
+let shakeX = 0, shakeY = 0;
+let particles = [];
+let wavePhase = 0;
+let hotspots = [];
+let mwLines = [];
+
+const powerLabels = ['關 Off','低 Low','中 Medium','高 High'];
+const viscLabels  = ['純水 Pure Water','溏心 Soft-Boiled','果凍 Gelatin'];
+const stateLabels = ['整顆 Whole','半顆 Half'];
+
+// ── UI helpers ─────────────────────────────────────────
+function getPower()    { return +document.getElementById('power').value; }
+function getVisc()     { return +document.getElementById('visc').value; }
+function getEggState() { return +document.getElementById('eggState').value; }
+
+['power','visc','eggState'].forEach(id=>{
+  document.getElementById(id).addEventListener('input', updateLabels);
+});
+function updateLabels(){
+  document.getElementById('powerVal').textContent    = powerLabels[getPower()];
+  document.getElementById('viscVal').textContent     = viscLabels[getVisc()];
+  document.getElementById('eggStateVal').textContent = stateLabels[getEggState()];
+}
+updateLabels();
+
+function addLog(msg, cls='event'){
+  const d = document.getElementById('log');
+  const el = document.createElement('div');
+  el.className = cls;
+  el.textContent = '→ ' + msg;
+  d.appendChild(el);
+  d.scrollTop = d.scrollHeight;
+}
+
+function setMeters(){
+  const tp = Math.max(0, Math.min(100, (temp-25)/200*100));
+  const pp = Math.max(0, Math.min(100, (pressure-1)/15*100));
+  const ph = Math.max(0, Math.min(100, phaseRatio*100));
+  document.getElementById('tempBar').style.width = tp+'%';
+  document.getElementById('presBar').style.width = pp+'%';
+  document.getElementById('phaseBar').style.width = ph+'%';
+  document.getElementById('tempVal').textContent  = temp.toFixed(1)+'°C';
+  document.getElementById('presVal').textContent  = pressure.toFixed(2)+' atm';
+  document.getElementById('phaseVal').textContent = ph.toFixed(0)+'%';
+  const lbl = document.getElementById('phaseLabel');
+  if(exploded)      { lbl.textContent = '💥 閃蒸爆炸 Flash Evaporation!'; lbl.style.color='#ff4444'; }
+  else if(ph>70)    { lbl.textContent = '⚠️ 臨界過熱 Critical Superheat!'; lbl.style.color='#ffaa00'; }
+  else if(temp>100) { lbl.textContent = '🔴 過熱液態 Superheated Liquid'; lbl.style.color='#ff7733'; }
+  else if(temp>80)  { lbl.textContent = '🟡 接近沸點 Near Boiling'; lbl.style.color='#ffcc44'; }
+  else              { lbl.textContent = '💧 液態穩定 Stable Liquid'; lbl.style.color='#88aacc'; }
+}
+
+// ── Particle system ────────────────────────────────────
+function initParticles(){
+  particles = [];
+  hotspots = [];
+  // Water molecules inside yolk
+  const pCX=W/2, pCY=H/2-5; // yolk center
+  for(let i=0;i<80;i++){
+    const a = -Math.PI + Math.random()*Math.PI;
+    const r = Math.random()*56;
+    particles.push({
+      x: pCX + Math.cos(a)*r,
+      y: pCY + Math.sin(a)*r,
+      vx: (Math.random()-0.5)*0.4,
+      vy: (Math.random()-0.5)*0.4,
+      angle: Math.random()*Math.PI*2,
+      spin:  (Math.random()-0.5)*0.05,
+      size: 5 + Math.random()*3,
+      type: 'water',
+      energy: 0,
+      isHot: false,
+    });
+  }
+  // Protein mesh nodes
+  for(let i=0;i<22;i++){
+    const a = -Math.PI + Math.random()*Math.PI;
+    const r = 8 + Math.random()*50;
+    particles.push({
+      x: pCX + Math.cos(a)*r,
+      y: pCY + Math.sin(a)*r,
+      vx:0, vy:0, angle:0, spin:0,
+      size: 4, type:'protein', energy:0, isHot:false
+    });
+  }
+  // Microwave field lines
+  mwLines = [];
+  for(let i=0;i<8;i++) mwLines.push({ y: 60 + i*55, phase: i*0.4 });
+  hotspots = [];
+}
+
+// ── Sim controls ───────────────────────────────────────
+function toggleSim(){
+  if(exploded){ resetSim(); return; }
+  running = !running;
+  const btn = document.getElementById('btnStart');
+  if(running){
+    btn.textContent = '⏸ 暫停 PAUSE';
+    btn.classList.add('active');
+    addLog('微波加熱開始。功率：'+powerLabels[getPower()]);
+  } else {
+    btn.textContent = '▶ 繼續 RESUME';
+    btn.classList.remove('active');
+    addLog('加熱暫停。');
+  }
+}
+
+function poke(){
+  if(exploded) return;
+  addLog('外部擾動！壓力釋放觸發中…','warn');
+  pressure += 2.5;
+  if(temp > 95 || phaseRatio > 0.3) triggerExplosion();
+  else addLog('壓力不足以引爆。繼續加熱？','warn');
+}
+
+function resetSim(){
+  running = false; exploded = false;
+  temp = 25; pressure = 1.0; phaseRatio = 0; time = 0;
+  explodeTimer = 0; shakeX = 0; shakeY = 0;
+  const btn = document.getElementById('btnStart');
+  btn.textContent = '▶ 開始加熱 START';
+  btn.classList.remove('active');
+  document.getElementById('log').innerHTML = '<div class="event">→ 系統重置完成。</div>';
+  initParticles();
+  setMeters();
+}
+
+function triggerExplosion(){
+  exploded = true; running = false;
+  explodeTimer = 120;
+  addLog('⚡ 閃蒸爆炸！液態水瞬間膨脹 ×1,600！','boom');
+  addLog('💥 內壓超過結構強度 — 蛋黃碎裂！','boom');
+  // Convert water particles to debris
+  particles.forEach(p=>{
+    if(p.type==='water'){
+      const angle = Math.random()*Math.PI*2;
+      const speed = 3 + Math.random()*8;
+      p.vx = Math.cos(angle)*speed;
+      p.vy = Math.sin(angle)*speed;
+      p.type = 'debris';
+    }
+  });
+  document.getElementById('btnStart').textContent = '▶ 重新開始';
+  document.getElementById('btnStart').classList.remove('active');
+}
+
+// ── Physics update ─────────────────────────────────────
+function update(){
+  if(!running && !exploded) return;
+  time++;
+  wavePhase += 0.06;
+
+  if(running && !exploded){
+    const pwr = getPower();
+    const visc = getVisc();
+
+    // Temperature rise — microwave heating
+    const heatRate = [0, 0.04, 0.12, 0.28][pwr];
+    const viscFactor = [1.2, 1.0, 0.7][visc]; // high viscosity traps heat more
+    temp += heatRate * (1 + (temp>100 ? 0.3 : 0)) * viscFactor;
+
+    // Pressure rises once superheated
+    if(temp > 100){
+      pressure += 0.02 * (temp-100)*0.05 * viscFactor;
+    }
+
+    // Phase ratio
+    if(temp > 95){
+      phaseRatio = Math.min(1, phaseRatio + 0.003 * (temp-95)*0.1 * viscFactor);
+    }
+
+    // Log milestones
+    if(Math.abs(temp-80)<0.15) addLog('溫度接近 80°C：水分子振動加劇。');
+    if(Math.abs(temp-100)<0.15) addLog('達到 100°C：過熱狀態開始。','warn');
+    if(Math.abs(temp-130)<0.2)  addLog('130°C：蒸氣被蛋白質網格囚禁，壓力急升！','warn');
+    if(pressure > 5 && !exploded && Math.random()<0.04) addLog('⚠️ 結構壓力接近臨界值！','warn');
+
+    // Auto-explode
+    const visc_threshold = [4.0, 7.0, 11.0][visc];
+    const half_bonus = getEggState()===1 ? 0.85 : 1.0;
+    if(pressure > visc_threshold * half_bonus) triggerExplosion();
+
+    // Add hotspots randomly inside yolk
+    if(time % 40 === 0 && pwr>0){
+      const a = Math.random()*Math.PI*2;
+      const r = Math.random()*52;
+      hotspots.push({ x: W/2+Math.cos(a)*r, y: H/2-5+Math.sin(a)*r, life:60, maxLife:60 });
+    }
+    hotspots = hotspots.filter(h=>h.life-->0);
+
+    // Update particle physics
+    particles.forEach(p=>{
+      if(p.type==='water'){
+        // Dipolar rotation spin
+        p.spin = (Math.random()-0.5)*0.15 * (pwr+0.5);
+        p.angle += p.spin;
+        // Random thermal motion
+        const thermal = temp/400;
+        p.vx += (Math.random()-0.5)*thermal;
+        p.vy += (Math.random()-0.5)*thermal;
+        // Viscosity damping
+        const damp = [0.96, 0.90, 0.80][visc];
+        p.vx *= damp; p.vy *= damp;
+        p.x += p.vx; p.y += p.vy;
+        p.isHot = temp > 95;
+        p.energy = Math.min(1, (temp-25)/175);
+        // Bounce inside yolk boundary
+        const cx2=W/2, cy2=H/2-5;   // yolk center
+        const dx=p.x-cx2, dy=p.y-cy2, dist=Math.sqrt(dx*dx+dy*dy);
+        if(dist>60){ p.vx-=dx/dist*0.5; p.vy-=dy/dist*0.5; }
+        // Half-egg: bounce off cut surface (egg center line)
+        const cutY = H/2+20;
+        if(getEggState()===1 && p.y > cutY){ p.y=cutY-1; p.vy=-Math.abs(p.vy)*0.8; }
+      }
+    });
+  }
+
+  if(exploded){
+    explodeTimer--;
+    shakeX = explodeTimer>80 ? (Math.random()-0.5)*14*(explodeTimer-60)/40 : 0;
+    shakeY = explodeTimer>80 ? (Math.random()-0.5)*14*(explodeTimer-60)/40 : 0;
+    particles.forEach(p=>{
+      if(p.type==='debris'){
+        p.x+=p.vx; p.y+=p.vy;
+        p.vy+=0.08; // gravity
+        p.vx*=0.99; p.vy*=0.99;
+      }
+    });
+  }
+
+  setMeters();
+}
+
+// ── Rendering ──────────────────────────────────────────
+const EGG_CX = ()=> W/2;
+const EGG_CY = ()=> H/2 + 20;   // egg geometric center
+const YOLK_CY= ()=> H/2 - 5;    // yolk sits slightly above egg center
+const EW=132, EH=116, YR=62;     // egg white radii, yolk radius
+
+function drawEgg(){
+  const cx=EGG_CX(), cy=EGG_CY(), ycx=cx, ycy=YOLK_CY();
+  const half = getEggState()===1;
+  const heatPct = Math.min(1,(temp-25)/175);
+  const yolkHue = 42 - heatPct*22;
+
+  // Microwave radiation lines
+  if(running && getPower()>0){
+    ctx.save();
+    mwLines.forEach(ml=>{
+      const amp = 18*getPower()/3;
+      ctx.strokeStyle = `rgba(80,120,255,${0.12*getPower()/3})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for(let x=0;x<W;x+=2){
+        const y = ml.y + Math.sin((x/40)+wavePhase+ml.phase)*amp;
+        x===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+      }
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
+
+  if(exploded && explodeTimer<110) return;
+
+  ctx.save();
+  ctx.translate(shakeX, shakeY);
+
+  // ── Clip to upper half if half-egg mode ──
+  if(half){
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, W, cy);
+    ctx.clip();
+  }
+
+  // ── Egg white fill ──
+  const ewGrad = ctx.createRadialGradient(cx-40, cy-40, 15, cx, cy, EW);
+  ewGrad.addColorStop(0,   'rgba(255,253,240,0.97)');
+  ewGrad.addColorStop(0.6, 'rgba(245,240,220,0.94)');
+  ewGrad.addColorStop(1,   'rgba(225,218,195,0.88)');
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, EW, EH, 0, 0, Math.PI*2);
+  ctx.fillStyle = ewGrad;
+  ctx.fill();
+  // Outer shell border
+  ctx.strokeStyle = 'rgba(160,150,125,0.9)';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  // Inner bevel
+  ctx.strokeStyle = 'rgba(255,252,235,0.4)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, EW-4, EH-4, 0, 0, Math.PI*2);
+  ctx.stroke();
+
+  // ── Yolk ──
+  const yGrad = ctx.createRadialGradient(ycx-18, ycy-18, 4, ycx, ycy, YR);
+  yGrad.addColorStop(0,   `hsla(${yolkHue+10},96%,76%,1)`);
+  yGrad.addColorStop(0.25,`hsla(${yolkHue+5},93%,65%,1)`);
+  yGrad.addColorStop(0.7, `hsla(${yolkHue},88%,52%,1)`);
+  yGrad.addColorStop(1,   `hsla(${yolkHue-6},84%,40%,0.95)`);
+  ctx.beginPath();
+  ctx.arc(ycx, ycy, YR, 0, Math.PI*2);
+  ctx.fillStyle = yGrad;
+  ctx.fill();
+  // Yolk membrane border
+  ctx.strokeStyle = `hsla(${yolkHue-8},72%,36%,0.7)`;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // Glossy highlight
+  const gloss = ctx.createRadialGradient(ycx-20, ycy-20, 2, ycx-12, ycy-12, 30);
+  gloss.addColorStop(0, 'rgba(255,255,255,0.38)');
+  gloss.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.beginPath();
+  ctx.arc(ycx, ycy, YR, 0, Math.PI*2);
+  ctx.fillStyle = gloss;
+  ctx.fill();
+  // Runny liquid core (溏心 liquid center)
+  const liqR = YR*(0.52 - heatPct*0.08);
+  const liqGrad = ctx.createRadialGradient(ycx, ycy, 0, ycx, ycy, liqR);
+  liqGrad.addColorStop(0,   `hsla(${yolkHue+12},92%,82%,0.65)`);
+  liqGrad.addColorStop(0.6, `hsla(${yolkHue+6},90%,70%,0.2)`);
+  liqGrad.addColorStop(1,   `hsla(${yolkHue+4},90%,65%,0)`);
+  ctx.beginPath();
+  ctx.arc(ycx, ycy, liqR, 0, Math.PI*2);
+  ctx.fillStyle = liqGrad;
+  ctx.fill();
+
+  // Restore clip from half-egg
+  if(half) ctx.restore();
+
+  // ── Protein mesh (clipped inside yolk) ──
+  ctx.save();
+  ctx.beginPath();
+  if(half){ ctx.rect(0,0,W,cy); ctx.clip(); }
+  ctx.beginPath();
+  ctx.arc(ycx, ycy, YR-3, 0, Math.PI*2);
+  ctx.clip();
+  const mesh = particles.filter(p=>p.type==='protein');
+  ctx.strokeStyle = `rgba(190,130,60,${0.28+heatPct*0.28})`;
+  ctx.lineWidth = 0.9;
+  for(let i=0;i<mesh.length;i++){
+    for(let j=i+1;j<mesh.length;j++){
+      const a=mesh[i], b=mesh[j];
+      if(Math.hypot(a.x-b.x,a.y-b.y)<58){
+        ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+      }
+    }
+  }
+  ctx.restore();
+
+  // ── Hotspots ──
+  hotspots.forEach(h=>{
+    if(half && h.y>cy) return;
+    const alpha=h.life/h.maxLife*0.55;
+    const r=22*(1-h.life/h.maxLife)+7;
+    const hg=ctx.createRadialGradient(h.x,h.y,0,h.x,h.y,r);
+    hg.addColorStop(0,`rgba(255,70,0,${alpha})`);
+    hg.addColorStop(1,`rgba(255,70,0,0)`);
+    ctx.beginPath(); ctx.arc(h.x,h.y,r,0,Math.PI*2);
+    ctx.fillStyle=hg; ctx.fill();
+  });
+
+  // ── Water molecules ──
+  particles.filter(p=>p.type==='water').forEach(p=>{
+    if(half && p.y>cy) return;
+    ctx.save();
+    ctx.translate(p.x,p.y); ctx.rotate(p.angle);
+    const hue=p.isHot?20+p.energy*20:200;
+    const lit=52+p.energy*22;
+    ctx.beginPath(); ctx.arc(0,0,p.size*0.7,0,Math.PI*2);
+    ctx.fillStyle=`hsl(${hue},80%,${lit}%)`; ctx.fill();
+    const hlen=p.size*1.1;
+    [[-0.9,-0.4],[0.9,-0.4]].forEach(([hx,hy])=>{
+      ctx.beginPath(); ctx.arc(hx*hlen,hy*hlen,p.size*0.4,0,Math.PI*2);
+      ctx.fillStyle=`hsl(${hue+20},60%,${lit+15}%)`; ctx.fill();
+      ctx.strokeStyle='rgba(255,255,255,0.18)'; ctx.lineWidth=0.8;
+      ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(hx*hlen,hy*hlen); ctx.stroke();
+    });
+    if(p.isHot && p.energy>0.5){
+      ctx.beginPath(); ctx.arc(0,0,p.size*1.8,0,Math.PI*2);
+      ctx.strokeStyle=`rgba(255,${100-p.energy*80},0,${p.energy*0.32})`;
+      ctx.lineWidth=1.5; ctx.stroke();
+    }
+    ctx.restore();
+  });
+
+  // ── Cut surface for half egg ──
+  if(half){
+    // Solid cut edge
+    ctx.strokeStyle='rgba(230,222,200,0.95)';
+    ctx.lineWidth=3; ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.moveTo(cx-EW, cy); ctx.lineTo(cx+EW, cy);
+    ctx.stroke();
+    // Label
+    ctx.fillStyle='rgba(200,190,165,0.65)';
+    ctx.font='11px Segoe UI'; ctx.textAlign='right';
+    ctx.fillText('切面 Cut Surface', cx+EW-6, cy-6);
+  }
+
+  // ── Pressure rings around yolk ──
+  if(pressure>2){
+    const rings=Math.min(5,Math.floor((pressure-2)*0.8));
+    ctx.save();
+    if(half){ ctx.beginPath(); ctx.rect(0,0,W,cy); ctx.clip(); }
+    for(let r=0;r<rings;r++){
+      ctx.beginPath(); ctx.arc(ycx, ycy, YR+r*11, 0, Math.PI*2);
+      ctx.strokeStyle=`rgba(255,${140-r*28},0,${0.18+r*0.08})`;
+      ctx.lineWidth=2; ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+function drawExplosion(){
+  if(!exploded) return;
+  const t = 120-explodeTimer;
+  ctx.save();
+  ctx.translate(shakeX, shakeY);
+
+  // Flash
+  if(t<8){
+    ctx.fillStyle = `rgba(255,200,100,${0.7*(1-t/8)})`;
+    ctx.fillRect(0,0,W,H);
+  }
+
+  // Shockwave ring
+  if(t<60){
+    const r = t*9;
+    ctx.beginPath();
+    ctx.arc(W/2,H/2+30,r,0,Math.PI*2);
+    ctx.strokeStyle=`rgba(255,180,60,${0.8*(1-t/60)})`;
+    ctx.lineWidth=4*(1-t/60);
+    ctx.stroke();
+    const r2 = t*5;
+    ctx.beginPath();
+    ctx.arc(W/2,H/2+30,r2,0,Math.PI*2);
+    ctx.strokeStyle=`rgba(255,100,20,${0.5*(1-t/60)})`;
+    ctx.lineWidth=8*(1-t/60);
+    ctx.stroke();
+  }
+
+  // Debris
+  particles.filter(p=>p.type==='debris').forEach(p=>{
+    if(p.x<0||p.x>W||p.y>H) return;
+    ctx.beginPath();
+    ctx.arc(p.x,p.y,3+Math.random(),0,Math.PI*2);
+    ctx.fillStyle=`hsl(${30+Math.random()*30},80%,55%)`;
+    ctx.fill();
+  });
+
+  ctx.restore();
+
+  // Explosion label
+  if(t>5 && t<80){
+    ctx.save();
+    ctx.font=`bold ${28+Math.sin(t*0.3)*3}px Segoe UI`;
+    ctx.textAlign='center';
+    ctx.fillStyle=`rgba(255,80,0,${Math.min(1,t/15)})`;
+    ctx.fillText('💥 閃蒸爆炸！Flash Evaporation!',W/2,80);
+    ctx.font='16px Segoe UI';
+    ctx.fillStyle=`rgba(255,200,100,${Math.min(1,t/15)})`;
+    ctx.fillText('液態水瞬間膨脹 ×1,600',W/2,108);
+    ctx.restore();
+  }
+}
+
+function drawLabels(){
+  ctx.fillStyle='rgba(100,140,220,0.7)';
+  ctx.font='12px Segoe UI';
+  ctx.textAlign='left';
+  if(!exploded){
+    // Molecule type legend
+    ctx.fillStyle='rgba(150,180,255,0.5)'; ctx.fillRect(14,14,10,10);
+    ctx.fillStyle='#99aacc'; ctx.fillText('水分子 H₂O (偶極)',30,24);
+    ctx.fillStyle='rgba(200,180,130,0.5)'; ctx.fillRect(14,32,10,10);
+    ctx.fillStyle='#99aacc'; ctx.fillText('蛋白質網格 Protein Matrix',30,42);
+    if(hotspots.length>0){
+      ctx.fillStyle='rgba(255,100,0,0.6)'; ctx.fillRect(14,50,10,10);
+      ctx.fillStyle='#ff9966'; ctx.fillText('過熱點 Superheated Hotspot',30,60);
+    }
+  }
+
+  // Physics formula
+  ctx.textAlign='right';
+  ctx.font='11px Courier New';
+  ctx.fillStyle='rgba(80,100,160,0.7)';
+  ctx.fillText('PV = nRT  |  ΔV×1600 (liquid→gas)',W-12,H-28);
+  ctx.fillText('f = 2.45 GHz  |  Dipolar Rotation',W-12,H-14);
+}
+
+function drawBackground(){
+  // Subtle grid
+  ctx.strokeStyle='rgba(30,40,80,0.4)';
+  ctx.lineWidth=0.5;
+  for(let x=0;x<W;x+=40){
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke();
+  }
+  for(let y=0;y<H;y+=40){
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+  }
+}
+
+function render(){
+  ctx.clearRect(0,0,W,H);
+  drawBackground();
+  drawEgg();
+  drawExplosion();
+  drawLabels();
+}
+
+function loop(){
+  update();
+  render();
+  requestAnimationFrame(loop);
+}
+
+// ── Init ───────────────────────────────────────────────
+initParticles();
+loop();
+</script>
+</body>
+</html>
